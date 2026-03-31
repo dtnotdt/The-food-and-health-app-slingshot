@@ -5,9 +5,10 @@
 import { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useNouriq } from '../hooks/useNouriq';
+import { buildChatContext } from '../utils/aiContextBuilder';
 
 export default function Chat() {
-  const { selectedProfile } = useNouriq();
+  const { selectedProfile, todayLog, getWeeklyStats, getProfileStreaks } = useNouriq();
   const [messages, setMessages] = useState([
     { role: 'assistant', content: `Hey ${selectedProfile?.name || 'there'}! 👋 I'm Nori, your AI nutrition coach. Ask me anything about food, health, or nutrition! 🌿` }
   ]);
@@ -38,7 +39,12 @@ export default function Chat() {
     setInput('');
     setIsTyping(true);
 
-    const systemPrompt = `You are Nori, NOURIQ's friendly AI nutrition coach. You are warm, encouraging, knowledgeable about Indian food and nutrition science. You give personalized advice based on the user's profile: Name: ${profile.name}, Age: ${profile.age || 20}, Diet: ${profile.diet}, Goals: ${profile.goals?.join(', ') || 'general health'}, Conditions: ${profile.conditions?.join(', ') || 'none'}. Keep responses concise (under 150 words), use food emojis naturally, and always be practical and supportive.`;
+    const systemPrompt = buildChatContext({
+      profile,
+      weeklyStats: getWeeklyStats(),
+      todayLog,
+      streaks: getProfileStreaks()
+    });
 
     try {
       const resp = await fetch('https://api.anthropic.com/v1/messages', {
@@ -50,7 +56,7 @@ export default function Chat() {
           'anthropic-dangerous-direct-browser-access': 'true',
         },
         body: JSON.stringify({
-          model: 'claude-sonnet-4-20250514',
+          model: 'claude-3-5-sonnet-20241022',
           max_tokens: 500,
           system: systemPrompt,
           messages: [...messages.filter(m => m.role !== 'system').slice(-10), userMsg].map(m => ({

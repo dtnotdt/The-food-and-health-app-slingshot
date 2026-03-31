@@ -5,6 +5,7 @@
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useNouriq } from '../hooks/useNouriq';
+import { buildEatNowContext } from '../utils/aiContextBuilder';
 
 const QUESTIONS = [
   { key: 'hunger', title: 'How hungry are you?', type: 'emoji', options: [
@@ -38,12 +39,13 @@ const QUESTIONS = [
 ];
 
 export default function EatNow() {
-  const { selectedProfile } = useNouriq();
+  const { selectedProfile, todayLog, getWeeklyStats } = useNouriq();
   const [step, setStep] = useState(0);
-  const [answers, setAnswers] = useState({ hunger: 3, sleep: 7, ingredients: [] });
+  const [answers, setAnswers] = useState({ hunger: 3, sleep: 7, ingredients: [], modifier: '' });
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState(null);
   const [error, setError] = useState(null);
+  const [rejectedSuggestions, setRejectedSuggestions] = useState([]);
 
   const profile = selectedProfile || { name: 'User', goals: ['Better Energy'], diet: 'Vegetarian', conditions: [], allergies: [] };
 
@@ -55,16 +57,21 @@ export default function EatNow() {
     }));
   };
 
-  const getRecommendation = async () => {
+  const getRecommendation = async (isAlt = false, modifier = '') => {
     setLoading(true);
     setError(null);
+    if (isAlt && modifier) {
+        setAnswer('modifier', modifier);
+    }
 
-    const systemPrompt = `You are NOURIQ, an expert AI nutritionist. You provide smart, personalized Indian-food-aware meal recommendations. Always respond in valid JSON only. Be warm, specific, and practical.`;
-
-    const userMessage = `User profile: ${profile.name}, ${profile.age || 20}yr ${profile.gender || 'female'}, goal: ${profile.goals?.join(', ')}, diet: ${profile.diet}, conditions: ${profile.conditions?.join(', ') || 'none'}, allergies: ${profile.allergies?.join(', ') || 'none'}.
-Current context: hunger ${answers.hunger}/5, last meal: ${answers.lastMeal || 'unknown'}, craving: ${answers.craving || 'none'}, mood: ${answers.mood || 'Normal'}, sleep: ${answers.sleep || 7}hrs, location: ${answers.location || 'Home'}, meal type wanted: ${answers.mealType || 'Proper meal'}, available ingredients: ${answers.ingredients?.join(', ') || 'various'}.
-Respond ONLY with this JSON structure:
-{"primarySuggestion":{"name":"string","emoji":"string","whyItFits":"string","calories":number,"protein":number,"carbs":number,"fat":number,"portionGuide":"string","healthScore":number},"alternatives":[{"name":"string","emoji":"string","calories":number}],"avoidNow":["string"],"smartSwap":{"from":"string","to":"string","reason":"string","caloriesSaved":number},"hydrationNote":"string","timingAdvice":"string","diseaseNote":"string","noriMessage":"string"}`;
+    const { systemPrompt, userContext } = buildEatNowContext({
+      profile,
+      answers: { ...answers, modifier: isAlt ? modifier : '' },
+      rejectedSuggestions,
+      weeklyStats: getWeeklyStats(),
+      todayLog,
+      isAlternativeRequest: isAlt
+    });
 
     try {
       const resp = await fetch('https://api.anthropic.com/v1/messages', {
@@ -76,10 +83,10 @@ Respond ONLY with this JSON structure:
           'anthropic-dangerous-direct-browser-access': 'true',
         },
         body: JSON.stringify({
-          model: 'claude-sonnet-4-20250514',
+          model: 'claude-3-5-sonnet-20241022',
           max_tokens: 1000,
           system: systemPrompt,
-          messages: [{ role: 'user', content: userMessage }],
+          messages: [{ role: 'user', content: userContext }],
         }),
       });
 
@@ -288,10 +295,31 @@ Respond ONLY with this JSON structure:
           )}
 
           {/* Actions */}
-          <div style={{ display: 'flex', gap: '12px' }}>
-            <button className="btn btn-primary" style={{ flex: 1 }}
-              onClick={() => { setResult(null); setStep(0); setAnswers({ hunger: 3, sleep: 7, ingredients: [] }); }}>
-              🔄 Try Again
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+            <button className="btn btn-secondary"
+              onClick={() => {
+                setRejectedSuggestions(prev => [...prev, ps.name]);
+                getRecommendation(true, 'Something completely different');
+              }}>
+              🎲 Another Option
+            </button>
+            <button className="btn btn-secondary"
+              onClick={() => {
+                setRejectedSuggestions(prev => [...prev, ps.name]);
+                getRecommendation(true, 'Something quicker / easier to make');
+              }}>
+              ⚡ Quicker Option
+            </button>
+            <button className="btn btn-secondary"
+              onClick={() => {
+                setRejectedSuggestions(prev => [...prev, ps.name]);
+                getRecommendation(true, 'Something higher in protein');
+              }}>
+              💪 High Protein
+            </button>
+            <button className="btn btn-primary"
+              onClick={() => { setResult(null); setStep(0); setAnswers({ hunger: 3, sleep: 7, ingredients: [], modifier: '' }); setRejectedSuggestions([]); }}>
+              🔄 Start Over
             </button>
           </div>
         </motion.div>
@@ -335,7 +363,7 @@ Respond ONLY with this JSON structure:
         <div style={{ display: 'flex', gap: '12px', marginTop: '32px' }}>
           {step > 0 && <button className="btn btn-secondary" onClick={() => setStep(step - 1)}>← Back</button>}
           <button className="btn btn-primary" style={{ flex: 1 }}
-            onClick={step === QUESTIONS.length - 1 ? getRecommendation : () => setStep(step + 1)}>
+            onClick={step === QUESTIONS.length - 1 ? () => getRecommendation(false, '') : () => setStep(step + 1)}>
             {step === QUESTIONS.length - 1 ? 'Get My Recommendation 🍽️' : 'Next →'}
           </button>
         </div>
