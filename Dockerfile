@@ -14,16 +14,21 @@ COPY . .
 # Build the app for production (Vite)
 RUN npm run build
 
-# Stage 2: Serve the app with Nginx
-FROM nginx:alpine
+# Stage 2: Serve the app + API proxy
+FROM node:20-alpine
 
-# The Nginx alpine image has envsubst built-in. 
-# It will read templates from /etc/nginx/templates/ 
-# and output standard config files to /etc/nginx/conf.d/, substituting $PORT.
-COPY nginx.conf /etc/nginx/templates/default.conf.template
+WORKDIR /app
+
+# Copy the server files and install prod backend dependencies
+COPY package*.json ./
+RUN npm install --production
+
+# Copy the server script
+COPY server.js .
 
 # Copy the built React app from the build stage
-COPY --from=build /app/dist /usr/share/nginx/html
+COPY --from=build /app/dist ./dist
 
-# The standard nginx entrypoint script handles template substitution and starting nginx
-CMD ["nginx", "-g", "daemon off;"]
+# Start the Express server
+EXPOSE 8080
+CMD ["node", "server.js"]

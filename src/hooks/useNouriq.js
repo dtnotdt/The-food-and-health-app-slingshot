@@ -63,6 +63,27 @@ export function useNouriq() {
     setOnboardedState(allOnboarded);
   }, []);
 
+  const updateProfile = useCallback((profileId, updates) => {
+    const all = getJSON('nouriq_profiles', []);
+    const idx = all.findIndex(p => p.id === profileId);
+    if (idx >= 0) {
+      all[idx] = { ...all[idx], ...updates };
+      setJSON('nouriq_profiles', all);
+      setProfilesState([...all]);
+    }
+  }, []);
+
+  const get30DayPlan = useCallback((profileId) => {
+    const plans = getJSON('nouriq_plans', {});
+    return plans[profileId || selectedId] || null;
+  }, [selectedId]);
+
+  const save30DayPlan = useCallback((plan, profileId) => {
+    const plans = getJSON('nouriq_plans', {});
+    plans[profileId || selectedId] = { ...plan, generatedAt: new Date().toISOString() };
+    setJSON('nouriq_plans', plans);
+  }, [selectedId]);
+
   const today = new Date().toISOString().split('T')[0];
 
   const todayLog = selectedId && dailyLogs[selectedId] ? dailyLogs[selectedId][today] || null : null;
@@ -164,6 +185,7 @@ export function useNouriq() {
     todayLog,
     selectProfile,
     addProfile,
+    updateProfile,
     logMeal,
     addWater,
     getProfileLogs,
@@ -174,5 +196,7 @@ export function useNouriq() {
     computeNourishScore,
     getWeeklyStats,
     reloadAll,
+    get30DayPlan,
+    save30DayPlan,
   };
 }

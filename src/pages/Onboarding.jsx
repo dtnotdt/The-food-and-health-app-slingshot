@@ -1,5 +1,6 @@
 // ========================================
-// NOURIQ — Smart Onboarding Flow (7 Steps)
+// NOURIQ — Smart Onboarding Flow (8 Steps)
+// Now includes Primary Goal Mode selection
 // ========================================
 
 import { useState } from 'react';
@@ -27,6 +28,39 @@ const MEAL_ENVS = ['Home', 'Hostel/Mess', 'Office', 'Travel-heavy', 'Outside Foo
 const BUDGETS = ['Low Budget', 'Moderate', 'Flexible'];
 const ACTIVITIES = ['Sedentary', 'Lightly Active', 'Moderately Active', 'Very Active'];
 
+const PRIMARY_GOALS = [
+  {
+    value: 'weight_loss',
+    icon: '🔥',
+    title: 'Lose Weight',
+    subtitle: 'Smart calorie deficit',
+    desc: 'AI-powered meal planning with calorie-deficit meals, high protein for satiety, and smart food swaps to help you shed fat sustainably.',
+    gradient: 'linear-gradient(135deg, rgba(255,107,157,0.15), rgba(255,179,71,0.08))',
+    border: 'rgba(255,107,157,0.3)',
+    color: '#FF6B9D',
+  },
+  {
+    value: 'weight_gain',
+    icon: '💪',
+    title: 'Gain Weight',
+    subtitle: 'Clean surplus building',
+    desc: 'Nutrient-dense, calorie-surplus meal plans focused on muscle building, healthy weight gain, and strategic post-workout nutrition.',
+    gradient: 'linear-gradient(135deg, rgba(255,179,71,0.15), rgba(255,217,61,0.08))',
+    border: 'rgba(255,179,71,0.3)',
+    color: '#FFB347',
+  },
+  {
+    value: 'eat_nutritional',
+    icon: '🌿',
+    title: 'Eat Nutritional',
+    subtitle: 'Balanced wellness',
+    desc: 'Balanced, micronutrient-rich meals for overall wellness — better energy, glowing skin, strong immunity, and sustainable healthy eating habits.',
+    gradient: 'linear-gradient(135deg, rgba(168,224,99,0.15), rgba(116,185,255,0.08))',
+    border: 'rgba(168,224,99,0.3)',
+    color: '#A8E063',
+  },
+];
+
 export default function Onboarding() {
   const navigate = useNavigate();
   const { addProfile } = useNouriq();
@@ -36,9 +70,10 @@ export default function Onboarding() {
     type: '', goals: [], diet: '', allergies: [], conditions: [],
     wakeTime: '07:00', sleepTime: '23:00', activity: 'Moderately Active',
     lifestyle: 'Home', budget: 'Moderate',
+    primaryGoal: '',
   });
 
-  const totalSteps = 7;
+  const totalSteps = 8;
   const progress = ((step + 1) / totalSteps) * 100;
 
   const update = (key, val) => setForm(prev => ({ ...prev, [key]: val }));
@@ -63,6 +98,7 @@ export default function Onboarding() {
       weight: parseInt(form.weight) || 60,
       targetWeight: parseInt(form.targetWeight) || 58,
       type: form.type || 'Student',
+      primaryGoal: form.primaryGoal || 'eat_nutritional',
       goals: form.goals,
       diet: form.diet || 'Vegetarian',
       allergies: form.allergies,
@@ -72,7 +108,7 @@ export default function Onboarding() {
       activity: form.activity.toLowerCase().replace(/ /g, '_'),
       wakeTime: form.wakeTime,
       sleepTime: form.sleepTime,
-      color: '#A8E063',
+      color: form.primaryGoal === 'weight_loss' ? '#FF6B9D' : form.primaryGoal === 'weight_gain' ? '#FFB347' : '#A8E063',
     };
     addProfile(profile);
     navigate('/profiles');
@@ -116,7 +152,6 @@ export default function Onboarding() {
   };
 
   const [direction, setDirection] = useState(1);
-
   const goNext = () => { setDirection(1); nextStep(); };
   const goBack = () => { setDirection(-1); prevStep(); };
 
@@ -159,7 +194,60 @@ export default function Onboarding() {
             </div>
           </div>
         );
+
+      // ★ NEW STEP: Primary Goal Mode
       case 2:
+        return (
+          <div>
+            <h2 style={{ fontSize: '1.6rem', fontWeight: 700, marginBottom: '8px' }}>Choose Your Primary Mode ✨</h2>
+            <p style={{ color: 'rgba(255,255,255,0.4)', marginBottom: '24px', fontSize: '0.9rem' }}>
+              This shapes your entire NOURIQ experience — meals, plans, and coaching
+            </p>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+              {PRIMARY_GOALS.map(g => (
+                <motion.button
+                  key={g.value}
+                  whileTap={{ scale: 0.98 }}
+                  onClick={() => update('primaryGoal', g.value)}
+                  style={{
+                    padding: '24px', borderRadius: '20px', border: 'none',
+                    background: form.primaryGoal === g.value ? g.gradient : 'rgba(255,255,255,0.03)',
+                    outline: form.primaryGoal === g.value ? `2px solid ${g.border}` : '1px solid rgba(255,255,255,0.08)',
+                    cursor: 'pointer', textAlign: 'left', color: '#fff',
+                    transition: 'all 0.3s ease',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+                    <div style={{
+                      width: '56px', height: '56px', borderRadius: '16px',
+                      background: `${g.color}20`, border: `1px solid ${g.color}40`,
+                      display: 'flex', alignItems: 'center', justifyContent: 'center',
+                      fontSize: '1.8rem', flexShrink: 0,
+                    }}>{g.icon}</div>
+                    <div style={{ flex: 1 }}>
+                      <div style={{ fontWeight: 700, fontSize: '1.1rem', marginBottom: '2px' }}>{g.title}</div>
+                      <div style={{ fontSize: '0.8rem', color: g.color, fontWeight: 600, marginBottom: '6px' }}>{g.subtitle}</div>
+                      <div style={{ fontSize: '0.8rem', color: 'rgba(255,255,255,0.45)', lineHeight: 1.4 }}>{g.desc}</div>
+                    </div>
+                    {form.primaryGoal === g.value && (
+                      <motion.div
+                        initial={{ scale: 0 }}
+                        animate={{ scale: 1 }}
+                        style={{
+                          width: '28px', height: '28px', borderRadius: '50%',
+                          background: g.color, display: 'flex', alignItems: 'center', justifyContent: 'center',
+                          fontSize: '0.9rem', flexShrink: 0,
+                        }}
+                      >✓</motion.div>
+                    )}
+                  </div>
+                </motion.button>
+              ))}
+            </div>
+          </div>
+        );
+
+      case 3:
         return (
           <div>
             <h2 style={{ fontSize: '1.6rem', fontWeight: 700, marginBottom: '24px' }}>What do you want to achieve? 🎯</h2>
@@ -170,7 +258,7 @@ export default function Onboarding() {
             </div>
           </div>
         );
-      case 3:
+      case 4:
         return (
           <div>
             <h2 style={{ fontSize: '1.6rem', fontWeight: 700, marginBottom: '24px' }}>Your food preferences 🍽️</h2>
@@ -188,7 +276,7 @@ export default function Onboarding() {
             </div>
           </div>
         );
-      case 4:
+      case 5:
         return (
           <div>
             <h2 style={{ fontSize: '1.6rem', fontWeight: 700, marginBottom: '16px' }}>Health conditions? (optional) 🏥</h2>
@@ -213,7 +301,7 @@ export default function Onboarding() {
             </div>
           </div>
         );
-      case 5:
+      case 6:
         return (
           <div>
             <h2 style={{ fontSize: '1.6rem', fontWeight: 700, marginBottom: '24px' }}>Your daily routine ⏰</h2>
@@ -253,7 +341,7 @@ export default function Onboarding() {
             </div>
           </div>
         );
-      case 6:
+      case 7:
         return (
           <div style={{ textAlign: 'center' }}>
             <h2 style={{ fontSize: '1.8rem', fontWeight: 800, marginBottom: '16px' }}>
@@ -265,6 +353,7 @@ export default function Onboarding() {
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', fontSize: '0.9rem' }}>
                 {[
                   ['Name', form.name], ['Age', form.age], ['Type', form.type], ['Diet', form.diet],
+                  ['Primary Goal', form.primaryGoal?.replace('_', ' ').replace(/\b\w/g, l => l.toUpperCase()) || '—'],
                   ['Goals', form.goals.join(', ') || 'None'], ['Activity', form.activity],
                 ].map(([k, v]) => (
                   <div key={k}>

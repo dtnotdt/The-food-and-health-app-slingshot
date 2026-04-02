@@ -7,6 +7,7 @@ import { useEffect } from 'react';
 import { initializeSampleData } from './utils/sampleData';
 
 import Landing from './pages/Landing';
+import IntroExperience from './pages/IntroExperience';
 import Login from './pages/Login';
 import Profiles from './pages/Profiles';
 import Onboarding from './pages/Onboarding';
@@ -17,6 +18,7 @@ import FoodSwap from './pages/FoodSwap';
 import Streaks from './pages/Streaks';
 import Badges from './pages/Badges';
 import Insights from './pages/Insights';
+import MyPlan from './pages/MyPlan';
 
 function ProtectedRoute({ children }) {
   const isAuth = localStorage.getItem('nouriq_auth');
@@ -41,7 +43,8 @@ export default function App() {
     <BrowserRouter>
       <Routes>
         {/* Public */}
-        <Route path="/" element={<Landing />} />
+        <Route path="/" element={<IntroExperience />} />
+        <Route path="/features" element={<Landing />} />
         <Route path="/login" element={<Login />} />
 
         {/* Auth Required */}
@@ -56,6 +59,7 @@ export default function App() {
         <Route element={<ProfileRequired><DashboardLayout /></ProfileRequired>}>
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/eat-now" element={<EatNow />} />
+          <Route path="/plan" element={<MyPlan />} />
           <Route path="/chat" element={<Chat />} />
           <Route path="/swap" element={<FoodSwap />} />
           <Route path="/streaks" element={<Streaks />} />

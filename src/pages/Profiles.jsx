@@ -119,9 +119,14 @@ export default function Profiles() {
 
                 {/* Badges */}
                 <div style={{ display: 'flex', gap: '6px', justifyContent: 'center', flexWrap: 'wrap', marginBottom: '12px' }}>
-                  {p.goals.slice(0, 1).map(g => (
-                    <span key={g} className={`badge ${GOAL_COLORS[g] || 'badge-lime'}`}>{g}</span>
-                  ))}
+                  {p.primaryGoal && (
+                    <span className="badge" style={{
+                      background: p.primaryGoal === 'weight_loss' ? 'rgba(255,107,157,0.15)' : p.primaryGoal === 'weight_gain' ? 'rgba(255,179,71,0.15)' : 'rgba(168,224,99,0.15)',
+                      color: p.primaryGoal === 'weight_loss' ? '#FF6B9D' : p.primaryGoal === 'weight_gain' ? '#FFB347' : '#A8E063',
+                    }}>
+                      {p.primaryGoal === 'weight_loss' ? '🔥 Lose' : p.primaryGoal === 'weight_gain' ? '💪 Gain' : '🌿 Nutritional'}
+                    </span>
+                  )}
                   <span className={`badge ${DIET_COLORS[p.diet] || 'badge-lime'}`}>{p.diet}</span>
                 </div>
 

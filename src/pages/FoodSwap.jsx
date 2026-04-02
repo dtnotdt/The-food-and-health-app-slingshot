@@ -1,180 +1,171 @@
-// ========================================
-// NOURIQ — Food Swap Engine
+// ========================================  
+// NOURIQ — Food Swap (AI-Powered)
+// Centralized AI service integration
 // ========================================
 
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useNouriq } from '../hooks/useNouriq';
-import { POPULAR_SWAPS } from '../utils/sampleData';
+import { buildSwapContext } from '../utils/aiContextBuilder';
+import { callClaude, parseJsonResponse, derivePrimaryGoal } from '../utils/aiService';
+
+const COMMON_FOODS = [
+  { name: 'Maggi Noodles', emoji: '🍜', cal: 380 },
+  { name: 'Samosa', emoji: '🥟', cal: 320 },
+  { name: 'Pizza Slice', emoji: '🍕', cal: 340 },
+  { name: 'White Bread', emoji: '🍞', cal: 180 },
+  { name: 'Sugary Biscuits', emoji: '🍪', cal: 200 },
+  { name: 'Fried Rice', emoji: '🍳', cal: 420 },
+  { name: 'Cold Drink', emoji: '🥤', cal: 160 },
+  { name: 'Chips Packet', emoji: '🥔', cal: 280 },
+  { name: 'Ice Cream', emoji: '🍦', cal: 270 },
+  { name: 'Butter Naan', emoji: '🫓', cal: 260 },
+  { name: 'Fried Pakora', emoji: '🧆', cal: 300 },
+  { name: 'Sugary Juice', emoji: '🧃', cal: 150 },
+];
+
+const SMART_SWAPS = {
+  'Maggi Noodles': { to: 'Ragi Dosa with Chutney', emoji: '🥞', cal: 210, protein: 12, reason: 'More protein, complex carbs, iron-rich ragi', savings: 170 },
+  'Samosa': { to: 'Baked Dhokla Bites', emoji: '🟡', cal: 150, protein: 8, reason: 'Steamed, not fried, fermented goodness', savings: 170 },
+  'Pizza Slice': { to: 'Stuffed Multigrain Paratha', emoji: '🫓', cal: 240, protein: 10, reason: 'Whole grain, homemade, customizable fillings', savings: 100 },
+  'White Bread': { to: 'Multigrain Bread or Ragi Roti', emoji: '🌾', cal: 120, protein: 6, reason: 'Complex carbs, more fiber, sustains energy', savings: 60 },
+  'Sugary Biscuits': { to: 'Sattu + Dates Energy Balls', emoji: '🟤', cal: 120, protein: 8, reason: 'Natural sweetener, high protein, satisfying', savings: 80 },
+  'Fried Rice': { to: 'Vegetable Quinoa Pulao', emoji: '🥘', cal: 280, protein: 10, reason: 'Complete protein, less oil, more nutrients', savings: 140 },
+  'Cold Drink': { to: 'Coconut Water or Chaas', emoji: '🥥', cal: 45, protein: 1, reason: 'Natural electrolytes, probiotics, zero sugar', savings: 115 },
+  'Chips Packet': { to: 'Roasted Makhana Mix', emoji: '🌰', cal: 150, protein: 6, reason: 'Light, crunchy, anti-inflammatory', savings: 130 },
+  'Ice Cream': { to: 'Frozen Banana Smoothie', emoji: '🍌', cal: 120, protein: 4, reason: 'Naturally sweet, creamy, potassium-rich', savings: 150 },
+  'Butter Naan': { to: 'Bajra Roti with Ghee', emoji: '🫓', cal: 180, protein: 6, reason: 'Gluten-free, iron-rich, traditional', savings: 80 },
+  'Fried Pakora': { to: 'Air-Fried Paneer Tikka', emoji: '🧀', cal: 160, protein: 14, reason: 'High protein, no deep frying, spiced', savings: 140 },
+  'Sugary Juice': { to: 'Fresh Fruit Infused Water', emoji: '🍋', cal: 20, protein: 0, reason: 'Zero added sugar, hydrating, refreshing', savings: 130 },
+};
 
 export default function FoodSwap() {
   const { selectedProfile } = useNouriq();
-  const [searchVal, setSearchVal] = useState('');
-  const [loading, setLoading] = useState(false);
+  const [selectedFood, setSelectedFood] = useState(null);
+  const [customFood, setCustomFood] = useState('');
   const [result, setResult] = useState(null);
+  const [loading, setLoading] = useState(false);
 
-  const profile = selectedProfile || { goals: [], conditions: [], diet: 'Vegetarian' };
+  const profile = selectedProfile || { name: 'User', goals: [], diet: 'Vegetarian', conditions: [] };
+  const goal = derivePrimaryGoal(profile);
 
-  const handleSearch = async () => {
-    if (!searchVal.trim()) return;
+  const getSwap = async (foodName) => {
+    setSelectedFood(foodName);
     setLoading(true);
     setResult(null);
 
-    try {
-      const resp = await fetch('https://api.anthropic.com/v1/messages', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-api-key': localStorage.getItem('nouriq_claude_key') || '',
-          'anthropic-version': '2023-06-01',
-          'anthropic-dangerous-direct-browser-access': 'true',
-        },
-        body: JSON.stringify({
-          model: 'claude-sonnet-4-20250514',
-          max_tokens: 800,
-          system: 'You are NOURIQ\'s food swap engine. Return ONLY valid JSON.',
-          messages: [{ role: 'user', content: `Suggest healthier swaps for: ${searchVal}. User profile: goals: ${profile.goals?.join(', ')}, conditions: ${profile.conditions?.join(', ') || 'none'}, diet: ${profile.diet}. JSON: {"original":{"name":"string","emoji":"string","calories":number,"healthScore":number},"swaps":[{"name":"string","emoji":"string","calories":number,"caloriesSaved":number,"proteinGain":number,"sugarReduced":number,"whyBetter":"string","healthScore":number}],"diseaseNote":"string"}` }],
-        }),
+    // Use fallback if we have it
+    if (SMART_SWAPS[foodName]) {
+      const swap = SMART_SWAPS[foodName];
+      const original = COMMON_FOODS.find(f => f.name === foodName);
+      setResult({
+        original: { name: foodName, calories: original?.cal || 300, protein: 4, healthScore: 35 },
+        swap: { name: swap.to, emoji: swap.emoji, calories: swap.cal, protein: swap.protein, healthScore: 85, whyBetter: swap.reason },
+        caloriesSaved: swap.savings,
+        nutrientGain: `+${swap.protein - 4}g protein, better micronutrients`,
+        weeklyImpact: `${swap.savings * 7} calories saved weekly ≈ ${Math.round(swap.savings * 30 / 7700 * 10) / 10}kg/month`,
+        goalRelevance: goal === 'weight_loss' ? `This swap supports your weight loss by reducing ${swap.savings} calories per serving with zero sacrifice on taste.` : goal === 'weight_gain' ? `Even while gaining weight, quality matters. This swap gives you better nutrition per calorie.` : `This swap upgrades your nutrition with more vitamins, minerals, and fiber.`,
       });
+      setLoading(false);
+      return;
+    }
 
-      if (!resp.ok) throw new Error('API error');
-      const data = await resp.json();
-      const text = data.content?.[0]?.text || '';
-      const jsonMatch = text.match(/\{[\s\S]*\}/);
-      if (jsonMatch) setResult(JSON.parse(jsonMatch[0]));
-      else throw new Error('Parse error');
+    // AI swap for custom foods
+    const { systemPrompt, userContext } = buildSwapContext({ profile, foodName });
+    try {
+      const response = await callClaude({ systemPrompt, messages: [{ role: 'user', content: userContext }], maxTokens: 800 });
+      const parsed = parseJsonResponse(response);
+      if (parsed?.swap) { setResult(parsed); } else throw new Error('Bad format');
     } catch {
       setResult({
-        original: { name: searchVal, emoji: '🍔', calories: 450, healthScore: 35 },
-        swaps: [
-          { name: 'Paneer Tikka Wrap', emoji: '🌯', calories: 280, caloriesSaved: 170, proteinGain: 8, sugarReduced: 5, whyBetter: 'High protein, lower calories, whole wheat wrap adds fiber', healthScore: 82 },
-          { name: 'Grilled Veggie Bowl', emoji: '🥗', calories: 220, caloriesSaved: 230, proteinGain: 4, sugarReduced: 8, whyBetter: 'Packed with micronutrients, very low calorie, high fiber', healthScore: 90 },
-          { name: 'Sprouts & Hummus Plate', emoji: '🫘', calories: 260, caloriesSaved: 190, proteinGain: 12, sugarReduced: 6, whyBetter: 'Complete protein source, gut-friendly, satisfying', healthScore: 88 },
-        ],
-        diseaseNote: profile.conditions?.length ? `All swaps are safe for ${profile.conditions[0]} management.` : '',
+        original: { name: foodName, calories: 300, protein: 5, healthScore: 40 },
+        swap: { name: 'Poha with Veggies', emoji: '🍛', calories: 220, protein: 8, healthScore: 82, whyBetter: 'Lower calories, more fiber, light on stomach' },
+        caloriesSaved: 80, nutrientGain: '+3g protein, more fiber',
+        weeklyImpact: '560 calories saved weekly',
+        goalRelevance: 'Works for your health goals with cleaner nutrition.',
       });
-    } finally {
-      setLoading(false);
-    }
+    } finally { setLoading(false); }
   };
 
   return (
-    <div style={{ padding: '24px', maxWidth: '800px', margin: '0 auto' }}>
+    <div style={{ padding: '24px', maxWidth: '700px', margin: '0 auto' }}>
       <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}>
-        <h1 style={{ fontSize: '1.8rem', fontWeight: 800, marginBottom: '8px', textAlign: 'center' }}>
-          Food Swap Engine 🔄
-        </h1>
-        <p style={{ color: 'rgba(255,255,255,0.4)', textAlign: 'center', marginBottom: '32px' }}>
-          Type any food — get a smarter swap
-        </p>
+        <h1 style={{ fontSize: '1.6rem', fontWeight: 800, marginBottom: '4px' }}>Food Swap 🔄</h1>
+        <p style={{ color: 'rgba(255,255,255,0.4)', marginBottom: '24px', fontSize: '0.9rem' }}>Swap unhealthy favorites for smart alternatives</p>
       </motion.div>
 
-      {/* Search */}
-      <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}
-        style={{ display: 'flex', gap: '12px', marginBottom: '32px' }}>
-        <input className="input" placeholder="e.g., Samosa, Pizza, Ice Cream..." value={searchVal}
-          onChange={e => setSearchVal(e.target.value)}
-          onKeyDown={e => e.key === 'Enter' && handleSearch()}
-          style={{ fontSize: '1rem' }} />
-        <button className="btn btn-primary" onClick={handleSearch} disabled={loading} style={{ whiteSpace: 'nowrap' }}>
-          {loading ? '...' : 'Find Swaps'}
-        </button>
-      </motion.div>
+      {/* Custom input */}
+      <div style={{ display: 'flex', gap: '10px', marginBottom: '24px' }}>
+        <input className="input" placeholder="Enter any food item..." value={customFood} onChange={e => setCustomFood(e.target.value)} onKeyDown={e => e.key === 'Enter' && customFood.trim() && getSwap(customFood.trim())} />
+        <button className="btn btn-primary" onClick={() => customFood.trim() && getSwap(customFood.trim())} disabled={!customFood.trim() || loading}>Swap</button>
+      </div>
+
+      {/* Common foods grid */}
+      {!result && !loading && (
+        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}>
+          <h3 style={{ fontSize: '0.9rem', fontWeight: 600, color: 'rgba(255,255,255,0.5)', marginBottom: '12px' }}>Or pick a common food:</h3>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: '10px' }}>
+            {COMMON_FOODS.map(food => (
+              <motion.button key={food.name} whileTap={{ scale: 0.95 }} onClick={() => getSwap(food.name)} className="card" style={{ padding: '16px', cursor: 'pointer', textAlign: 'center', border: 'none', color: '#fff', background: selectedFood === food.name ? 'rgba(255,107,157,0.12)' : 'rgba(255,255,255,0.04)', outline: '1px solid rgba(255,255,255,0.08)', borderRadius: '14px' }}>
+                <div style={{ fontSize: '1.5rem', marginBottom: '6px' }}>{food.emoji}</div>
+                <div style={{ fontSize: '0.85rem', fontWeight: 500 }}>{food.name}</div>
+                <div style={{ fontSize: '0.7rem', color: 'rgba(255,255,255,0.3)', marginTop: '4px' }}>{food.cal} cal</div>
+              </motion.button>
+            ))}
+          </div>
+        </motion.div>
+      )}
 
       {/* Loading */}
       {loading && (
-        <div style={{ textAlign: 'center', padding: '40px' }}>
-          <motion.div animate={{ rotate: 360 }} transition={{ duration: 1.5, repeat: Infinity, ease: 'linear' }}
-            style={{
-              width: '60px', height: '60px', borderRadius: '50%', margin: '0 auto 16px',
-              background: 'var(--gradient-hero)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.5rem',
-            }}>🔄</motion.div>
-          <p style={{ color: 'rgba(255,255,255,0.4)' }}>Finding healthier alternatives...</p>
-        </div>
+        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} style={{ textAlign: 'center', padding: '60px 0' }}>
+          <motion.div animate={{ rotate: 360 }} transition={{ duration: 2, repeat: Infinity, ease: 'linear' }} style={{ width: '60px', height: '60px', borderRadius: '50%', margin: '0 auto 16px', background: 'linear-gradient(135deg, #A8E063, #FFB347)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.5rem' }}>🔄</motion.div>
+          <p style={{ fontWeight: 600 }}>Finding the perfect swap...</p>
+        </motion.div>
       )}
 
-      {/* Results */}
-      <AnimatePresence>
-        {result && (
-          <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
+      {/* Result */}
+      {result && !loading && (
+        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr auto 1fr', gap: '16px', alignItems: 'center', marginBottom: '20px' }}>
             {/* Original */}
-            <div className="card" style={{
-              padding: '20px', marginBottom: '16px', textAlign: 'center',
-              border: '1px solid rgba(255,107,157,0.2)',
-              background: 'rgba(255,107,157,0.04)',
-            }}>
-              <span style={{ fontSize: '2rem' }}>{result.original.emoji}</span>
-              <h3 style={{ fontWeight: 700, marginTop: '8px' }}>{result.original.name}</h3>
-              <div style={{ display: 'flex', gap: '8px', justifyContent: 'center', marginTop: '8px' }}>
-                <span className="badge badge-berry">{result.original.calories} cal</span>
-                <span className="badge badge-berry">Score: {result.original.healthScore}/100</span>
-              </div>
+            <div className="card" style={{ padding: '20px', textAlign: 'center', background: 'rgba(255,107,157,0.06)' }}>
+              <div style={{ fontSize: '0.7rem', color: 'rgba(255,255,255,0.3)', fontWeight: 600, letterSpacing: '1px', marginBottom: '8px' }}>BEFORE</div>
+              <div style={{ fontSize: '1.5rem', marginBottom: '6px' }}>❌</div>
+              <div style={{ fontWeight: 600, fontSize: '0.95rem', marginBottom: '6px' }}>{result.original?.name}</div>
+              <span className="badge badge-berry">{result.original?.calories} cal</span>
+              <div style={{ marginTop: '6px', fontSize: '0.75rem', color: 'rgba(255,255,255,0.3)' }}>Score: {result.original?.healthScore}/100</div>
             </div>
-
             {/* Arrow */}
-            <div style={{ textAlign: 'center', fontSize: '1.5rem', margin: '8px 0' }}>⬇️ Swap with ⬇️</div>
-
-            {/* Swaps */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginBottom: '24px' }}>
-              {result.swaps?.map((swap, i) => (
-                <motion.div key={i} initial={{ opacity: 0, x: 30 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: i * 0.15 }}
-                  className="card card-glow-lime" style={{
-                    padding: '20px',
-                    border: '1px solid rgba(168,224,99,0.15)',
-                    background: 'rgba(168,224,99,0.03)',
-                  }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-                    <span style={{ fontSize: '2rem' }}>{swap.emoji}</span>
-                    <div style={{ flex: 1 }}>
-                      <h3 style={{ fontWeight: 700, fontSize: '1.05rem' }}>{swap.name}</h3>
-                      <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginTop: '6px' }}>
-                        <span className="badge badge-lime">{swap.calories} cal</span>
-                        <span className="badge badge-lime">-{swap.caloriesSaved} cal</span>
-                        {swap.proteinGain > 0 && <span className="badge badge-mango">+{swap.proteinGain}g protein</span>}
-                        <span className="badge badge-sky">Score: {swap.healthScore}</span>
-                      </div>
-                      <p style={{ fontSize: '0.85rem', color: 'rgba(255,255,255,0.5)', marginTop: '8px' }}>
-                        💡 {swap.whyBetter}
-                      </p>
-                    </div>
-                  </div>
-                </motion.div>
-              ))}
+            <motion.div animate={{ x: [0, 8, 0] }} transition={{ duration: 1, repeat: Infinity }} style={{ fontSize: '2rem', color: '#A8E063' }}>→</motion.div>
+            {/* Swap */}
+            <div className="card" style={{ padding: '20px', textAlign: 'center', background: 'rgba(168,224,99,0.08)', border: '1px solid rgba(168,224,99,0.15)' }}>
+              <div style={{ fontSize: '0.7rem', color: '#A8E063', fontWeight: 600, letterSpacing: '1px', marginBottom: '8px' }}>AFTER</div>
+              <div style={{ fontSize: '1.5rem', marginBottom: '6px' }}>{result.swap?.emoji || '✅'}</div>
+              <div style={{ fontWeight: 600, fontSize: '0.95rem', marginBottom: '6px' }}>{result.swap?.name}</div>
+              <span className="badge badge-lime">{result.swap?.calories} cal</span>
+              <div style={{ marginTop: '6px', fontSize: '0.75rem', color: '#A8E063' }}>Score: {result.swap?.healthScore}/100</div>
             </div>
-
-            {result.diseaseNote && (
-              <div style={{ padding: '12px 16px', borderRadius: 'var(--radius-lg)', background: 'rgba(116,185,255,0.08)', border: '1px solid rgba(116,185,255,0.15)', fontSize: '0.85rem', color: 'rgba(255,255,255,0.6)', marginBottom: '24px' }}>
-                ℹ️ {result.diseaseNote}
-              </div>
-            )}
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* Popular Swaps */}
-      <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }}>
-        <h2 style={{ fontSize: '1.2rem', fontWeight: 700, marginBottom: '16px' }}>Popular Swaps ⚡</h2>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '12px' }}>
-          {POPULAR_SWAPS.map((s, i) => (
-            <motion.div key={i} initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 + i * 0.05 }}
-              className="card" style={{ padding: '16px', cursor: 'pointer' }}
-              onClick={() => { setSearchVal(s.from); }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                <div style={{ textAlign: 'center', minWidth: '40px' }}>
-                  <div style={{ fontSize: '1.3rem' }}>{s.fromEmoji}</div>
-                  <div style={{ fontSize: '0.7rem', color: 'rgba(255,255,255,0.3)', textDecoration: 'line-through' }}>{s.from}</div>
-                </div>
-                <div style={{ fontSize: '1.2rem' }}>→</div>
-                <div style={{ textAlign: 'center', minWidth: '40px' }}>
-                  <div style={{ fontSize: '1.3rem' }}>{s.toEmoji}</div>
-                  <div style={{ fontSize: '0.7rem', color: '#A8E063', fontWeight: 600 }}>{s.to}</div>
-                </div>
-                <span className="badge badge-lime" style={{ marginLeft: 'auto' }}>-{s.saved}</span>
-              </div>
-            </motion.div>
-          ))}
-        </div>
-      </motion.div>
+          </div>
+          <div className="card" style={{ padding: '16px', marginBottom: '12px' }}>
+            <p style={{ fontWeight: 600, fontSize: '0.9rem', marginBottom: '6px' }}>💡 Why this is better:</p>
+            <p style={{ color: 'rgba(255,255,255,0.6)', fontSize: '0.85rem' }}>{result.swap?.whyBetter}</p>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '16px' }}>
+            <div className="card" style={{ padding: '14px', textAlign: 'center' }}>
+              <div style={{ fontSize: '1.3rem', fontWeight: 800, color: '#A8E063' }}>-{result.caloriesSaved}</div>
+              <div style={{ fontSize: '0.7rem', color: 'rgba(255,255,255,0.4)' }}>cal saved</div>
+            </div>
+            <div className="card" style={{ padding: '14px', textAlign: 'center' }}>
+              <div style={{ fontSize: '0.85rem', fontWeight: 600 }}>{result.nutrientGain}</div>
+              <div style={{ fontSize: '0.7rem', color: 'rgba(255,255,255,0.4)' }}>nutrition boost</div>
+            </div>
+          </div>
+          {result.weeklyImpact && <p style={{ fontSize: '0.85rem', color: 'rgba(255,255,255,0.5)', marginBottom: '8px' }}>📊 {result.weeklyImpact}</p>}
+          {result.goalRelevance && <p style={{ fontSize: '0.85rem', color: 'rgba(255,255,255,0.5)', marginBottom: '20px' }}>🎯 {result.goalRelevance}</p>}
+          <button className="btn btn-secondary" style={{ width: '100%' }} onClick={() => { setResult(null); setSelectedFood(null); setCustomFood(''); }}>← Try Another Swap</button>
+        </motion.div>
+      )}
     </div>
   );
 }
